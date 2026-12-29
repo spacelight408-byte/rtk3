@@ -417,7 +417,7 @@
       cityId: toCityId, cityName: to.name, cityHanja: to.hanja,
       atk: { faction: from.owner, color: factionColor(state, from.owner), units: atkUnits },
       def: { faction: to.owner, color: factionColor(state, to.owner), units: defUnits },
-      meta: { fromCityId, toCityId, atkFaction: from.owner, defFaction: to.owner, allocated: troops }
+      meta: { fromCityId, toCityId, atkFaction: from.owner, defFaction: to.owner, allocated: troops, defDefense: to.defense }
     };
     // 출진 병력은 즉시 도시에서 차감
     from.troops -= troops;

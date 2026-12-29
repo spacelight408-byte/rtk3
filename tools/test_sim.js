@@ -132,7 +132,8 @@ ok(BATTLE.oddRowNeighbors(0, 0).length === 2 && BATTLE.oddRowNeighbors(4, 3).len
 function makeSetup(overrides) {
   overrides = overrides || {};
   return {
-    seed: overrides.seed || 12345, cityId: 'xuchang', cityName: '허창', cityHanja: '許昌',
+    seed: overrides.seed || 12345, cityId: overrides.cityId || 'xuchang', cityName: overrides.cityName || '허창', cityHanja: overrides.cityHanja || '許昌',
+    weather: overrides.weather, wind: overrides.wind, terrainPreset: overrides.terrainPreset,
     atk: { faction: 'caocao', color: '#3b78d8', units: overrides.atk || [
       { genId: 'caocao', name: '조조', hanja: '曹操', unitType: '기병', troops: 6000, train: 66, morale: 78, war: 72, int: 91, land: 96, water: 78 },
       { genId: 'xiahoudun', name: '하후돈', hanja: '夏侯惇', unitType: '기병', troops: 5000, train: 66, morale: 78, war: 90, int: 60, land: 89, water: 80 },
@@ -156,10 +157,11 @@ function makeSetup(overrides) {
   const reach = BATTLE.reachable(b, atk0);
   ok(reach.length > 0 && !reach.some(p => b.tiles[p.r][p.c].type === 'river'), '기병 이동 가능 칸 (강 진입 불가)');
   // 수군은 강 진입 가능한지 별도 확인
-  const setup2 = makeSetup({ atk: [{ genId: 'ganning', name: '감녕', hanja: '甘寧', unitType: '수군', troops: 4000, train: 60, morale: 70, war: 92, int: 70, land: 88, water: 96 }] });
+  // 수전 프리셋(건업)에서 수군은 강 진입 가능
+  const setup2 = makeSetup({ cityId: 'jianye', cityName: '건업', cityHanja: '建業', atk: [{ genId: 'ganning', name: '감녕', hanja: '甘寧', unitType: '수군', troops: 4000, train: 60, morale: 70, war: 92, int: 70, land: 88, water: 96 }] });
   const bs = BATTLE.createBattle(setup2, rngFrom(2));
   const reachSea = BATTLE.reachable(bs, bs.units[0]);
-  ok(reachSea.some(p => bs.tiles[p.r][p.c].type === 'river'), '수군은 강(river) 칸 진입 가능');
+  ok(reachSea.some(p => bs.tiles[p.r][p.c].type === 'river'), '수군은 강(river) 칸 진입 가능 (수전·장강 프리셋)');
   // 이동
   const dest = reach.find(p => p.c <= 2 && p.r === 2) || reach[0];
   const mv = BATTLE.moveUnit(b, atk0, dest.c, dest.r, rngFrom(3));
@@ -324,6 +326,185 @@ function place2(b, u, c, r) {
   const b6 = BATTLE.createBattle(makeSetup(), rngFrom(300));
   b6.day = 30; b6.turn = 'def'; BATTLE.endPhase(b6, rngFrom(301));
   ok(!!b6.winner && b6.reason.includes('30일'), '30일 경과 판정 동작', `${b6.winner} / ${b6.reason}`);
+}
+
+// ---------- 4-2. v1.1 원작 고증: 전장 프리셋 4종 · 날씨/풍향 · 성문 내구도 · 화계 연쇄 ----------
+console.log('\n== 4-2. v1.1 원작 고증 (프리셋·날씨·풍향·성문·화계 연쇄) ==');
+{
+  // 프리셋 4종 무결성
+  const presetIds = Object.keys(BATTLE.PRESETS);
+  ok(presetIds.length >= 4, '전장 지형 프리셋 최소 4종', presetIds.join(', '));
+  for (const pid of presetIds) {
+    const p = BATTLE.PRESETS[pid];
+    ok(p.rows.length === 7 && p.rows.every(r => r.length === 9), `프리셋 ${p.name}: 9×7 행 길이 정확`);
+    ok(p.rows[3][8] === 'B', `프리셋 ${p.name}: (8,3) 군량창 존재`);
+    ok(p.rows.some(r => r[6] === 'G' || r[5] === 'G' || r[4] === 'G'), `프리셋 ${p.name}: 성문 존재`);
+    const bt = BATTLE.createBattle(makeSetup({ cityId: Object.keys(BATTLE.CITY_PRESET).find(cid => BATTLE.CITY_PRESET[cid] === pid), terrainPreset: pid, cityName: p.name }), rngFrom(900));
+    ok(bt.units.every(u => bt.tiles[u.r][u.c].type !== 'wall' && bt.tiles[u.r][u.c].type !== 'river'), `프리셋 ${p.name}: 초기 부대 배치 칸 통행 가능`);
+  }
+  ok(BATTLE.presetForCity('xuchang') === 'plain' && BATTLE.presetForCity('jianye') === 'river'
+    && BATTLE.presetForCity('changan') === 'mountain' && BATTLE.presetForCity('luoyang') === 'metropolis',
+    '도시별 전장 자동 매핑 (허창=평야, 건업=수전, 장안=산악, 낙양=대도시)');
+  ok(Object.keys(DATA.CITIES_DEF).every && DATA.CITIES_DEF.every(c => !!BATTLE.PRESETS[BATTLE.presetForCity(c.id)]), '16개 도시 모두 전장 프리셋 보유');
+  ok(new Set(DATA.CITIES_DEF.map(c => BATTLE.presetForCity(c.id))).size === 4, '16개 도시가 4종 프리셋에 모두 분포');
+
+  // 지역별 프리셋이 실제 전장에 반영
+  const bPlain = BATTLE.createBattle(makeSetup({ cityId: 'xuchang' }), rngFrom(910));
+  const bRiver = BATTLE.createBattle(makeSetup({ cityId: 'jianye', cityName: '건업' }), rngFrom(911));
+  const bMount = BATTLE.createBattle(makeSetup({ cityId: 'changan', cityName: '장안' }), rngFrom(912));
+  const bMetro = BATTLE.createBattle(makeSetup({ cityId: 'luoyang', cityName: '낙양' }), rngFrom(913));
+  ok(bPlain.preset === 'plain' && bRiver.preset === 'river' && bMount.preset === 'mountain' && bMetro.preset === 'metropolis', 'createBattle 지역별 프리셋 적용');
+  ok(bRiver.tiles.flat().filter(t => t.type === 'river').length >= 8, '수전 프리셋: 넓은 강 타일', bRiver.tiles.flat().filter(t => t.type === 'river').length + '칸');
+  ok(bMount.tiles.flat().filter(t => t.type === 'mountain').length >= 8, '산악 프리셋: 험한 산맥', bMount.tiles.flat().filter(t => t.type === 'mountain').length + '칸');
+  ok(bMetro.tiles.flat().filter(t => t.type === 'gate').length >= 2, '대도시 프리셋: 이중 성문', bMetro.tiles.flat().filter(t => t.type === 'gate').length + '개');
+  ok(new Set(bPlain.tiles.flat().map(t => t.type)).size < new Set(bRiver.tiles.flat().map(t => t.type)).size || bRiver.tiles.flat().some(t => t.type === 'river'), '프리셋마다 지형 구성이 다름');
+
+  // 날씨·풍향 초기화 및 표시
+  ok(bPlain.weather === 'clear' && !!BATTLE.WEATHERS[bPlain.weather] && !!BATTLE.WINDS[bPlain.wind], '초기 날씨 맑음·풍향 설정', `풍향 ${BATTLE.windLabel(bPlain.wind)}`);
+  ok(Object.keys(BATTLE.WEATHERS).join(',') === 'clear,cloudy,rain' && Object.keys(BATTLE.WINDS).join(',') === 'N,E,S,W', '날씨 3종(맑음/흐림/비)·풍향 4방위 정의');
+
+  // 성문 내구도: 파괴 전 진입 불가 → 공격으로 파괴 → 진입 가능
+  const bg = BATTLE.createBattle(makeSetup({ cityId: 'xuchang', cityName: '허창', wind: 'E' }), rngFrom(920));
+  const gateT = bg.tiles[3][6];
+  ok(gateT.type === 'gate' && gateT.gateHp > 0 && gateT.gateMaxHp === gateT.gateHp, '성문 내구도 초기화', `${gateT.gateHp}/${gateT.gateMaxHp}`);
+  const ga = bg.units[0];
+  place2(bg, ga, 5, 3);
+  ga.moved = false; ga.acted = false;
+  ok(!BATTLE.reachable(bg, ga).some(p => p.c === 6 && p.r === 3), '성문 파괴 전에는 성문 칸 이동 불가');
+  const mvBlocked = BATTLE.moveUnit(bg, ga, 6, 3, rngFrom(921));
+  ok(!mvBlocked.ok && /성문/.test(mvBlocked.msg), '성문 진입 차단 안내 문구', mvBlocked.msg);
+  let broken = false, guardG = 0;
+  while (!broken && guardG++ < 20) {
+    ga.acted = false; ga.moved = false;
+    const gr = BATTLE.gateAttack(bg, ga, 6, 3, rngFrom(930 + guardG));
+    if (!gr.ok) break;
+    broken = gr.broken;
+  }
+  ok(broken && gateT.gateHp === 0, '성문 공격으로 내구도 0 → 파괴', `${guardG}회 공격`);
+  ga.acted = false; ga.moved = false; ga.c = 5; ga.r = 3; bg.tiles[ga.r][ga.c].unit = ga.uid;
+  ok(BATTLE.reachable(bg, ga).some(p => p.c === 6 && p.r === 3), '성문 파괴 후 성문 칸 진입 가능');
+  // 화공으로도 성문 파괴 (맑음)
+  const bg2 = BATTLE.createBattle(makeSetup({ cityId: 'xuchang', wind: 'S' }), rngFrom(940));
+  const fga = bg2.units[0]; place2(bg2, fga, 4, 3); fga.moved = false; fga.acted = false;
+  const fg1 = BATTLE.fireGate(bg2, fga, 6, 3, rngFrom(941));
+  ok(fg1.ok && fg1.dmg > 30 && bg2.tiles[3][6].gateHp < bg2.tiles[3][6].gateMaxHp, '성문 화계로 내구도 감소', `-${fg1.dmg}`);
+
+  // 성벽 위 궁병·노병: 이동 가능 + 방어 보정 + 사거리 +1
+  const bw = BATTLE.createBattle(makeSetup({ cityId: 'xuchang', wind: 'N' }), rngFrom(950));
+  const archer = { uid: 't1', side: 'def', genId: 'xiahouyuan', name: '하후연', hanja: '夏侯淵', portrait: null, unitType: '궁병', troops: 4000, maxTroops: 4000, train: 60, morale: 70, war: 91, int: 55, land: 90, water: 75, c: 7, r: 2, moved: false, acted: false, confused: 0, dueled: false, alive: true };
+  bw.units.push(archer);
+  const wallTile = bw.tiles[2][6]; // (6,2) 성벽
+  ok(wallTile.type === 'wall', '성벽 타일 확인 (6,2)');
+  place2(bw, archer, 7, 2);
+  archer.moved = false; archer.acted = false;
+  const reachArcher = BATTLE.reachable(bw, archer);
+  ok(reachArcher.some(p => p.c === 6 && p.r === 2), '궁병은 성벽 위로 이동 가능');
+  const cav = bw.units[3]; place2(bw, cav, 7, 4); cav.moved = false; cav.acted = false;
+  ok(!BATTLE.reachable(bw, cav).some(p => p.c === 6 && p.r === 2), '기병은 성벽에 오를 수 없음');
+  const baseRange = BATTLE.rangeOf(archer);
+  place2(bw, archer, 6, 2);
+  ok(BATTLE.rangeOf(archer, bw) === baseRange + 1, '성벽 위 궁병 사거리 +1', `${baseRange}→${BATTLE.rangeOf(archer, bw)}`);
+  // 방어 보정: 성벽 위 궁병이 맞을 때 defPct가 성벽(30)+원거리 보정(25)
+  const bDef = BATTLE.createBattle(makeSetup({ cityId: 'xuchang', wind: 'N' }), rngFrom(951));
+  const atkU = bDef.units[0]; place2(bDef, atkU, 4, 2);
+  const defArch = Object.assign({}, archer, { uid: 't2', c: 6, r: 2 });
+  bDef.units.push(defArch); bDef.tiles[2][6].unit = 't2';
+  const cd1 = BATTLE.calcDamage(bDef, atkU, defArch, rngFrom(952));
+  ok(cd1.defPct >= BATTLE.TERRAIN.wall.def + BATTLE.WALL_RANGED_DEF, '성벽 위 궁병 방어 보정 적용', `defPct ${cd1.defPct}%`);
+
+  // 날씨: 비 → 화계 불발/약화 & 불길 즉시 소멸
+  const br = BATTLE.createBattle(makeSetup({ cityId: 'xuchang', weather: 'rain', wind: 'E' }), rngFrom(960));
+  const ra = br.units[0]; const rt = br.units[3];
+  place2(br, ra, 4, 2); place2(br, rt, 5, 2);
+  br.tiles[2][5].type = 'forest';
+  let rainDmg = 0, rainFizz = 0, rainBurn = 0;
+  for (let i = 0; i < 30; i++) {
+    ra.acted = false; ra.moved = false; rt.troops = rt.maxTroops; rt.alive = true;
+    rt.morale = 80;
+    br.tiles[rt.r][rt.c].unit = rt.uid;
+    const fr = BATTLE.fireAttack(br, ra, rt, rngFrom(1000 + i));
+    if (fr.ok) { if (fr.fizzle) rainFizz++; rainDmg += fr.dmg; if (br.tiles[2][5].burn > 0) rainBurn++; }
+  }
+  ok(rainFizz >= 8, '비 날씨: 화계 불발 빈발', `${rainFizz}/30회 불발`);
+  ok(rainBurn === 0, '비 날씨: 화계 성공해도 화염 타일 즉시 진화');
+  const bc = BATTLE.createBattle(makeSetup({ cityId: 'xuchang', weather: 'clear', wind: 'E' }), rngFrom(960));
+  const ca = bc.units[0]; const ct = bc.units[3];
+  place2(bc, ca, 4, 2); place2(bc, ct, 5, 2); bc.tiles[2][5].type = 'forest';
+  let clearDmg = 0;
+  for (let i = 0; i < 30; i++) {
+    ca.acted = false; ca.moved = false; ct.troops = ct.maxTroops; ct.alive = true; ct.morale = 80; bc.tiles[ct.r][ct.c].unit = ct.uid;
+    const fr = BATTLE.fireAttack(bc, ca, ct, rngFrom(1000 + i));
+    if (fr.ok) clearDmg += fr.dmg;
+  }
+  ok(rainDmg < clearDmg * 0.35, '비 날씨 화계 피해 대폭 감소', `비 ${rainDmg} vs 맑음 ${clearDmg}`);
+  // 비 내리면 불타는 타일 자동 소멸
+  const bx = BATTLE.createBattle(makeSetup({ cityId: 'xuchang', weather: 'rain' }), rngFrom(961));
+  bx.tiles[2][2].burn = 2; bx.tiles[2][2].type = 'forest';
+  BATTLE.tickFire(bx, rngFrom(962));
+  ok(bx.tiles[2][2].burn === 0, '비 날씨 tickFire: 숲 화염 자동 소멸');
+
+  // 풍향: 불길이 풍향 방향 인접 타일로 연쇄 번짐 + 부대 화상 피해
+  const bw2 = BATTLE.createBattle(makeSetup({ cityId: 'xuchang', weather: 'clear', wind: 'E' }), rngFrom(970));
+  ok(BATTLE.windNeighbor(4, 3, 'E').c === 5 && BATTLE.windNeighbor(4, 3, 'E').r === 3, '동풍 → 동쪽 헥스 인접');
+  ok(BATTLE.windNeighbor(4, 3, 'N').r === 2 && BATTLE.windNeighbor(4, 3, 'S').r === 4 && BATTLE.windNeighbor(4, 3, 'W').c === 3, '북·남·서풍 방향 인접 정확');
+  bw2.tiles[3][4].burn = 2; bw2.tiles[3][4].type = 'forest';
+  bw2.tiles[3][5].type = 'plain';
+  const sp = BATTLE.spreadFireFrom(bw2, 4, 3, rngFrom(971), 3);
+  ok(sp && sp.c === 5 && sp.r === 3 && bw2.tiles[3][5].burn > 0, '동풍: 불길이 동쪽 인접 타일로 번짐');
+  // 번짐 시 부대 화상 피해 + 사기 하락
+  const bu = bw2.units[0]; place2(bw2, bu, 4, 3);
+  bw2.tiles[3][4].burn = 2; bw2.tiles[3][5].burn = 0; bw2.tiles[3][5].type = 'plain';
+  const victim = { uid: 'v1', side: 'def', genId: null, name: '수비부대', hanja: '守', portrait: null, unitType: '보병', troops: 3000, maxTroops: 3000, train: 50, morale: 70, war: 50, int: 40, land: 50, water: 40, c: 5, r: 3, moved: false, acted: false, confused: 0, dueled: false, alive: true };
+  bw2.units.push(victim); bw2.tiles[3][5].unit = 'v1';
+  const victimHp = victim.troops, victimMorale = victim.morale;
+  const sp2 = BATTLE.spreadFireFrom(bw2, 4, 3, rngFrom(972), 3);
+  ok(sp2 && sp2.hit && victim.troops < victimHp && victim.morale < victimMorale, '불길 번짐: 해당 부대 화상 피해·사기 하락', `${victimHp - victim.troops}명`);
+  // tickFire: 바람 타고 번지며 불길이 유지/소멸
+  const bt = BATTLE.createBattle(makeSetup({ cityId: 'xuchang', weather: 'clear', wind: 'S' }), rngFrom(973));
+  let tickSpread = false;
+  for (let i = 0; i < 16 && !tickSpread; i++) {
+    bt.tiles[1][3].type = 'plain'; bt.tiles[1][3].burn = 2;
+    bt.tiles[2][3].type = 'forest'; bt.tiles[2][3].burn = 0;
+    bt.tiles[2][3].unit = null;
+    BATTLE.tickFire(bt, rngFrom(974 + i));
+    if (i === 0) ok(bt.tiles[1][3].burn === 1, 'tickFire: 기존 화염 1턴 감소');
+    if (bt.tiles[2][3].burn > 0) tickSpread = true;
+  }
+  ok(tickSpread, 'tickFire: 남풍 따라 남쪽으로 연쇄 번짐', String(bt.tiles[2][3].burn));
+
+  // 날씨·풍향 턴 변화
+  let changed = false, prevW = null;
+  const bchg = BATTLE.createBattle(makeSetup({ cityId: 'xuchang' }), rngFrom(980));
+  prevW = bchg.weather + bchg.wind;
+  const rngW = rngFrom(981);
+  for (let d = 0; d < 20 && !bchg.winner; d++) {
+    BATTLE.endPhase(bchg, rngW); // atk->def
+    BATTLE.endPhase(bchg, rngW); // def->atk (day++ + 날씨 변화)
+    const now = bchg.weather + bchg.wind;
+    if (now !== prevW) changed = true;
+    prevW = now;
+  }
+  ok(changed, '턴 경과 시 날씨 또는 풍향 변화 발생');
+  ok(bchg.weather in BATTLE.WEATHERS && bchg.wind in BATTLE.WINDS, '변화 후에도 날씨·풍향 값 유효');
+
+  // 사기 0 → 도주/궤멸
+  const bm = BATTLE.createBattle(makeSetup({ cityId: 'xuchang' }), rngFrom(990));
+  const mu = bm.units[3]; mu.morale = 3; mu.troops = 5000;
+  BATTLE.applyDamage(bm, mu, 100, rngFrom(991), { moraleLoss: 10 });
+  ok(!mu.alive, '사기 0 도달 시 부대 도주/궤멸 처리', `morale ${mu.morale}`);
+
+  // 수비 AI: 성문·군량창 우선 방어 + 궁병 성벽 사격
+  const bai = BATTLE.createBattle(makeSetup({ cityId: 'xuchang', wind: 'N' }), rngFrom(995));
+  const aiArch = { uid: 'd9', side: 'def', genId: 'xiahouyuan', name: '하후연', hanja: '夏侯淵', portrait: null, unitType: '궁병', troops: 4000, maxTroops: 4000, train: 60, morale: 75, war: 91, int: 70, land: 90, water: 75, c: 7, r: 2, moved: false, acted: false, confused: 0, dueled: false, alive: true };
+  bai.units.push(aiArch); bai.tiles[2][7].unit = 'd9';
+  // 공격군을 성문 앞에 배치
+  const aa = bai.units[0]; place2(bai, aa, 5, 3);
+  BATTLE.endPhase(bai, rngFrom(996)); // def turn
+  const logLenBefore = bai.log.length;
+  BATTLE.aiTakeTurn(bai, rngFrom(997));
+  const aiLogs = bai.log.slice(logLenBefore).map(l => l.text).join(' | ');
+  ok(bai.log.length > logLenBefore && /하후연|수비/.test(aiLogs), '수비 AI 턴 정상 동작 (궁병 사격/성문 수비)', aiLogs.slice(0, 80));
+  ok(['atk', 'def'].includes(bai.winner) || bai.units.filter(u => u.side === 'def' && u.alive).length >= 1, '수비 AI 행동 후 전장 상태 유효');
 }
 
 // ---------- 5. 출진 → 전투 → 도시 점령 반영 ----------

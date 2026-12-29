@@ -22,7 +22,8 @@
   let view = { s: 24, ox: 0, oy: 0, w: 0, h: 0, dpr: 1 };
   let rafId = null, lastTs = 0;
   let particles = [], floaters = [];
-  let reachSet = new Set(), attackableSet = new Set();
+  let reachSet = new Set(), attackableSet = new Set(), gateAttackable = new Set();
+  let windParticles = [];
   let lastLogIdx = -1;
   let aiRunning = false, endTimer = null, finishTimer = null;
   let bannerTimer = null;
@@ -46,6 +47,8 @@
     els.atkName = $('b-atk-name'); els.defName = $('b-def-name');
     els.atkTroops = $('b-atk-troops'); els.defTroops = $('b-def-troops');
     els.atkDot = $('b-atk-dot'); els.defDot = $('b-def-dot');
+    els.weather = $('b-weather'); els.wind = $('b-wind'); els.terrain = $('b-terrain');
+    els.dayCount = $('b-daycount'); els.dayBar = $('b-daybar-fill');
     els.banner = $('b-banner');
     els.unitCard = $('b-unit-card');
     els.actions = $('b-actions');
@@ -89,8 +92,10 @@
     init();
     battle = b; playerSide = side || 'atk'; onEndCb = cb || null;
     selectedUid = null; mode = 'attack'; particles = []; floaters = [];
-    reachSet = new Set(); attackableSet = new Set();
+    reachSet = new Set(); attackableSet = new Set(); gateAttackable = new Set();
     lastLogIdx = -1; aiRunning = false; duel = null;
+    preloadPortraits(b);
+    resetWindParticles();
     if (endTimer) { clearTimeout(endTimer); endTimer = null; }
     if (finishTimer) { clearTimeout(finishTimer); finishTimer = null; }
     els.duelLayer.classList.remove('show');
@@ -108,7 +113,8 @@
     resizeCanvas();
     renderLog(true);
     updateUI();
-    banner(`${b.atkName}군 출진 — ${b.defName}군 수비!`, 1800);
+    const wxi = BATTLE.WEATHERS[b.weather] || BATTLE.WEATHERS.clear;
+    banner(`${b.atkName}군 출진! · ${b.presetName} · ${wxi.icon}${wxi.name} · 풍향 ${BATTLE.windLabel(b.wind)}`, 2100);
     AUDIO.sfx('drum');
     if (!rafId) { lastTs = 0; rafId = root.requestAnimationFrame(loop); }
     // 첫 아군 부대 자동 선택
@@ -194,6 +200,38 @@
     return img;
   }
 
+  // 전장 부대 초상화 프리로드 (로딩 전에는 한자 문장 fallback)
+  function preloadPortraits(b) {
+    if (!b) return;
+    for (const u of b.units) if (u.portrait) imgFor(u.portrait);
+    if (root.RTK && root.RTK.DATA && root.RTK.DATA.PORTRAITS) {
+      for (const p of root.RTK.DATA.PORTRAITS) imgFor(p);
+    }
+  }
+
+  // 바람 방향으로 흐르는 꽃잎·먼지 입자
+  function newWindParticle(anywhere) {
+    const w = (view && view.w) || 320, h = (view && view.h) || 220;
+    const wd = (battle && BATTLE.WINDS[battle.wind]) || BATTLE.WINDS.E;
+    let x, y;
+    if (anywhere) { x = Math.random() * w; y = Math.random() * h; }
+    else if (wd.dc > 0) { x = -8; y = Math.random() * h; }
+    else if (wd.dc < 0) { x = w + 8; y = Math.random() * h; }
+    else if (wd.dr > 0) { x = Math.random() * w; y = -8; }
+    else { x = Math.random() * w; y = h + 8; }
+    return {
+      x, y, r: 1.4 + Math.random() * 2.4,
+      rot: Math.random() * Math.PI, spin: (Math.random() - 0.5) * 0.03,
+      a: 0.22 + Math.random() * 0.36,
+      color: Math.random() < 0.5 ? 'rgba(255,236,190,.85)' : 'rgba(206,184,140,.8)',
+      sp: 0.7 + Math.random() * 1.1
+    };
+  }
+  function resetWindParticles() {
+    windParticles = [];
+    for (let i = 0; i < 22; i++) windParticles.push(newWindParticle(true));
+  }
+
   // ───────── 렌더링 ─────────
   function loop(ts) {
     if (!battle) { rafId = null; return; }
@@ -206,6 +244,18 @@
   function drawOnce() { if (battle) draw(performance.now()); }
 
   function updateFx(dt) {
+    // 바람 입자 이동
+    if (battle && windParticles.length) {
+      const wd = BATTLE.WINDS[battle.wind] || BATTLE.WINDS.E;
+      const w = view.w, h = view.h;
+      for (let i = 0; i < windParticles.length; i++) {
+        const p = windParticles[i];
+        const sp = p.sp * dt / 16 * 1.5;
+        p.x += wd.dc * sp; p.y += wd.dr * sp;
+        p.rot += p.spin;
+        if (p.x < -14 || p.x > w + 14 || p.y < -14 || p.y > h + 14) windParticles[i] = newWindParticle(false);
+      }
+    }
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.life -= dt;
@@ -271,7 +321,7 @@
         // 지형 장식
         ctx.save();
         ctx.translate(p.x, p.y);
-        drawTerrainDecor(ctx, t.type, s, ts, c, r);
+        drawTerrainDecor(ctx, t, s, ts, c, r);
         ctx.restore();
 
         // 불타는 칸
@@ -317,6 +367,20 @@
       ctx.lineWidth = 2.4;
       ctx.stroke();
     }
+    // 공격 가능한 성문 표시 (금색 점선 링)
+    if (gateAttackable.size) {
+      ctx.setLineDash([5, 4]);
+      for (const key of gateAttackable) {
+        const pq = key.split(',');
+        const p = hexCenter(Number(pq[0]), Number(pq[1]));
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, s * (0.74 + 0.06 * pulse), 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(255,210,110,${0.65 + 0.3 * pulse})`;
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
 
     // 부대 토큰
     const sorted = battle.units.filter(u => u.alive).slice().sort((a, b) => (a.uid === selectedUid ? 1 : 0) - (b.uid === selectedUid ? 1 : 0));
@@ -355,9 +419,65 @@
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(255,150,130,.6)';
     ctx.fillText('수비군 ▶', w - 8, 6);
+
+    // 날씨·풍향 연출
+    drawWeatherFx(ctx, ts, w, h);
   }
 
-  function drawTerrainDecor(ctx, type, s, ts, c, r) {
+  // 날씨(맑음/흐림/비) + 풍향 입자·빗줄기 시각화
+  function drawWeatherFx(ctx, ts, w, h) {
+    if (!battle) return;
+    const wx = battle.weather;
+    if (wx === 'cloudy') {
+      ctx.fillStyle = 'rgba(74,84,96,.16)';
+      ctx.fillRect(0, 0, w, h);
+    } else if (wx === 'rain') {
+      ctx.fillStyle = 'rgba(38,56,80,.24)';
+      ctx.fillRect(0, 0, w, h);
+      const wd = BATTLE.WINDS[battle.wind] || BATTLE.WINDS.E;
+      const slant = wd.dc * 0.6;
+      const n = Math.max(24, Math.round(w / 9));
+      ctx.strokeStyle = 'rgba(190,220,245,.5)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        const sp = 0.7 + (i % 4) * 0.14;
+        let x = (i * 67.3 + wd.dc * ts * 0.12 * sp) % (w + 60);
+        if (x < 0) x += w + 60;
+        x -= 30;
+        const y = ((i * 53.7 + ts * 0.32 * sp) % (h + 40)) - 20;
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + slant * 13, y + 15);
+      }
+      ctx.stroke();
+    }
+    // 바람에 날리는 꽃잎·먼지 (풍향 방향 흐름)
+    for (const p of windParticles) {
+      ctx.globalAlpha = p.a;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, p.r, p.r * 0.5, p.rot, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // 불타는 칸 위 풍향 이정표 (작은 화살표)
+    for (const t of battle.tiles.flat()) {
+      if (t.burn <= 0) continue;
+      const wd = BATTLE.WINDS[battle.wind] || BATTLE.WINDS.E;
+      const p = hexCenter(t.c, t.r);
+      ctx.save();
+      ctx.translate(p.x + view.s * 0.55, p.y - view.s * 0.58);
+      ctx.rotate(Math.atan2(wd.dr, wd.dc));
+      ctx.fillStyle = 'rgba(255,220,140,.9)';
+      ctx.beginPath();
+      ctx.moveTo(7, 0); ctx.lineTo(-4, -4); ctx.lineTo(-4, 4);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawTerrainDecor(ctx, tile, s, ts, c, r) {
+    const type = tile.type;
     const alpha = 0.9;
     if (type === 'forest') {
       for (const [dx, dy, k] of [[-0.3, 0.12, 0.9], [0.28, 0.2, 0.75], [0.02, -0.2, 1.0]]) {
@@ -423,13 +543,37 @@
       ctx.lineWidth = 1;
       for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(-s * 0.55, i * s * 0.22); ctx.lineTo(s * 0.55, i * s * 0.22); ctx.stroke(); }
     } else if (type === 'gate') {
-      ctx.fillStyle = 'rgba(45,22,10,.75)';
-      ctx.beginPath();
-      ctx.moveTo(-s * 0.32, s * 0.5); ctx.lineTo(-s * 0.32, 0);
-      ctx.arc(0, 0, s * 0.32, Math.PI, 0);
-      ctx.lineTo(s * 0.32, s * 0.5); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#d9a94b';
-      ctx.beginPath(); ctx.arc(-s * 0.1, s * 0.12, s * 0.045, 0, Math.PI * 2); ctx.arc(s * 0.1, s * 0.12, s * 0.045, 0, Math.PI * 2); ctx.fill();
+      const hp = tile.gateHp || 0, max = tile.gateMaxHp || 1;
+      if (hp > 0) {
+        // 굳게 닫힌 성문
+        ctx.fillStyle = 'rgba(45,22,10,.78)';
+        ctx.beginPath();
+        ctx.moveTo(-s * 0.32, s * 0.5); ctx.lineTo(-s * 0.32, 0);
+        ctx.arc(0, 0, s * 0.32, Math.PI, 0);
+        ctx.lineTo(s * 0.32, s * 0.5); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#d9a94b';
+        ctx.beginPath(); ctx.arc(-s * 0.1, s * 0.12, s * 0.045, 0, Math.PI * 2); ctx.arc(s * 0.1, s * 0.12, s * 0.045, 0, Math.PI * 2); ctx.fill();
+        // 성문 내구도 바
+        const bw = s * 0.95, bh = Math.max(3.5, s * 0.14);
+        const bx = -bw / 2, by = s * 0.55;
+        ctx.fillStyle = 'rgba(10,6,2,.82)';
+        ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+        const ratio = Math.max(0, Math.min(1, hp / max));
+        ctx.fillStyle = ratio > 0.5 ? '#e0b04a' : (ratio > 0.25 ? '#e08a3a' : '#e05a44');
+        ctx.fillRect(bx, by, bw * ratio, bh);
+        ctx.strokeStyle = 'rgba(255,235,190,.55)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(bx - 1, by - 1, bw + 2, bh + 2);
+      } else {
+        // 부서진 성문
+        ctx.fillStyle = 'rgba(45,22,10,.45)';
+        ctx.fillRect(-s * 0.44, s * 0.05, s * 0.26, s * 0.42);
+        ctx.fillRect(s * 0.06, s * 0.16, s * 0.3, s * 0.32);
+        ctx.fillRect(-s * 0.14, -s * 0.06, s * 0.22, s * 0.26);
+        ctx.strokeStyle = 'rgba(255,170,120,.55)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(-s * 0.4, -s * 0.18); ctx.lineTo(s * 0.36, s * 0.28); ctx.stroke();
+      }
     } else if (type === 'granary') {
       // 창고 지붕 + 곡식 단
       ctx.fillStyle = '#7d4a26';
@@ -474,7 +618,14 @@
       ctx.shadowBlur = 0;
     }
 
-    // 토큰 원 + 초상화/한자
+    // 세력 색 테두리 원 (초상화 말 프레임)
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r + Math.max(1.4, s * 0.07), 0, Math.PI * 2);
+    ctx.strokeStyle = sideColor;
+    ctx.lineWidth = Math.max(2.8, s * 0.14);
+    ctx.stroke();
+
+    // 토큰 원 + 원형 클리핑 초상화/한자
     ctx.save();
     ctx.beginPath();
     ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
@@ -482,11 +633,20 @@
     ctx.fillStyle = '#241a10';
     ctx.fill();
     ctx.clip();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     const img = imgFor(u.portrait);
     if (img && img.complete && img.naturalWidth > 0) {
+      // 정사각형 초상화를 원에 꽉 차게 (얼굴 중심 유지)
       const iw = img.naturalWidth, ih = img.naturalHeight;
       const sc = Math.max((r * 2) / iw, (r * 2) / ih);
       ctx.drawImage(img, p.x - iw * sc / 2, p.y - ih * sc / 2, iw * sc, ih * sc);
+      // 은은한 비네트
+      const vg = ctx.createRadialGradient(p.x, p.y, r * 0.45, p.x, p.y, r);
+      vg.addColorStop(0, 'rgba(0,0,0,0)');
+      vg.addColorStop(1, 'rgba(10,6,2,.42)');
+      ctx.fillStyle = vg;
+      ctx.fillRect(p.x - r, p.y - r, r * 2, r * 2);
     } else {
       const g = ctx.createLinearGradient(p.x - r, p.y - r, p.x + r, p.y + r);
       g.addColorStop(0, sideColor);
@@ -505,7 +665,7 @@
     }
     ctx.restore();
 
-    // 테두리
+    // 테두리 (안쪽 하이라이트 링)
     ctx.beginPath();
     ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
     ctx.strokeStyle = active ? '#ffe6ac' : (u.side === 'atk' ? '#9ec6ff' : '#ffab9a');
@@ -575,6 +735,21 @@
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText('?', p.x + r * 0.78, p.y - r * 0.78 + 0.5);
     }
+    // 화염 표시 (불타는 칸 위 부대)
+    const tileHere = battle.tiles[u.r][u.c];
+    if (tileHere && tileHere.burn > 0) {
+      const fx0 = p.x - r * 0.78, fy0 = p.y - r * 0.78;
+      ctx.beginPath();
+      ctx.arc(fx0, fy0, Math.max(8, s * 0.27), 0, Math.PI * 2);
+      ctx.fillStyle = '#8a2f10';
+      ctx.fill();
+      ctx.strokeStyle = '#ffb066';
+      ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.fillStyle = '#ffe2a6';
+      ctx.font = `800 ${Math.max(9, Math.round(s * 0.34))}px "Noto Serif KR", serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('火', fx0, fy0 + 0.5);
+    }
   }
 
   // ───────── 입력/행동 ─────────
@@ -591,6 +766,7 @@
   function updateSelections() {
     reachSet = new Set();
     attackableSet = new Set();
+    gateAttackable = new Set();
     if (!battle || battle.winner) return;
     const actor = selectedUid ? BATTLE.unitByUid(battle, selectedUid) : null;
     if (!actor || !actor.alive || actor.side !== playerSide || actor.acted || battle.turn !== playerSide) return;
@@ -598,12 +774,20 @@
       for (const p of BATTLE.reachable(battle, actor)) reachSet.add(p.c + ',' + p.r);
     }
     const enemies = battle.units.filter(e => e.alive && e.side !== playerSide);
+    const range = BATTLE.rangeOf(actor, battle);
+    const addGates = (rng3) => {
+      for (const g of BATTLE.intactGates(battle)) {
+        if (BATTLE.hexDist(actor, g) <= rng3) gateAttackable.add(g.c + ',' + g.r);
+      }
+    };
     if (mode === 'fire' || mode === 'confuse') {
       for (const e of enemies) if (BATTLE.hexDist(actor, e) <= 3) attackableSet.add(e.uid);
+      if (mode === 'fire') addGates(3);
     } else if (mode === 'duel') {
       for (const e of enemies) if (BATTLE.hexDist(actor, e) === 1 && !e.dueled && !actor.dueled) attackableSet.add(e.uid);
     } else {
-      for (const e of enemies) if (BATTLE.hexDist(actor, e) <= BATTLE.rangeOf(actor)) attackableSet.add(e.uid);
+      for (const e of enemies) if (BATTLE.hexDist(actor, e) <= range) attackableSet.add(e.uid);
+      addGates(range);
     }
   }
 
@@ -669,7 +853,16 @@
     }
 
     if (!u) {
-      // 빈 칸 탭 → 이동
+      // 빈 칸(성문 포함) 탭 → 성문 공격 또는 이동
+      const tile = battle.tiles[cell.r][cell.c];
+      if (tile.type === 'gate' && tile.gateHp > 0 && (mode === 'attack' || mode === 'allout' || mode === 'fire')) {
+        const rng = Math.random;
+        const res = mode === 'fire'
+          ? BATTLE.fireGate(battle, actor, cell.c, cell.r, rng)
+          : BATTLE.gateAttack(battle, actor, cell.c, cell.r, rng);
+        afterGateAction(res, actor, cell);
+        return;
+      }
       if (!actor.moved && !actor.acted && reachSet.has(cell.c + ',' + cell.r)) {
         const res = BATTLE.moveUnit(battle, actor, cell.c, cell.r, Math.random);
         if (res.ok) {
@@ -682,8 +875,35 @@
           updateUI();
           renderLog();
         } else banner(res.msg, 1200);
+      } else if (tile.type === 'gate' && tile.gateHp > 0) {
+        banner(`🔒 성문이 굳게 닫혀 있다 — 내구도 ${tile.gateHp}/${tile.gateMaxHp} (인접에서 공격·화공으로 파괴)`, 1400);
       }
     }
+  }
+
+  function afterGateAction(res, actor, cell) {
+    if (!res || !res.ok) {
+      if (res && res.msg) banner(res.msg, 1300);
+      AUDIO.sfx('error');
+      return;
+    }
+    if (res.fizzle) {
+      AUDIO.sfx('fire');
+      addFloater(cell, '💨 불발', '#bfd0e0');
+      banner('🌧 빗속에서 불이 꺼졌다!', 1100);
+    } else if (res.broken) {
+      AUDIO.sfx('hit'); AUDIO.sfx('gong');
+      spawnBurst(cell, 26, ['#ffd27a', '#e07a3a', '#c9a06a', '#8a6a4a'], 3.0);
+      addFloater(cell, '성문 파괴!', '#ffe28a', true);
+      banner('💥 성문이 무너졌다! 성내로 진입하라!', 1500);
+    } else {
+      const isFire = mode === 'fire';
+      AUDIO.sfx(isFire ? 'fire' : 'hit');
+      spawnBurst(cell, isFire ? 16 : 10, isFire ? ['#ffe28a', '#ff9c2e', '#e84a1c'] : ['#ffcf5a', '#e8c9a0', '#c9a06a'], 2.2);
+      addFloater(cell, (isFire ? '🔥 -' : '🚪 -') + res.dmg, isFire ? '#ffb347' : '#ffe0a0', true);
+      banner(`성문 내구도 ${res.gateHp}/${res.gateMaxHp}`, 1100);
+    }
+    afterAction(actor);
   }
 
   function spawnBurst(cell, count, colors, speed) {
@@ -774,7 +994,7 @@
       mode = (mode === act) ? 'attack' : act;
       updateSelections(); updateUI();
       AUDIO.sfx('select');
-      const tips = { attack: '공격할 적을 탭하세요', allout: '일제 공격 대상 적을 탭하세요', fire: '화계 대상 (사거리 3)을 탭하세요', confuse: '혼란 대상 (사거리 3)을 탭하세요', duel: '일기토를 청할 인접한 적을 탭하세요' };
+      const tips = { attack: '공격할 적 또는 성문을 탭하세요', allout: '일제 공격 대상 적(또는 성문)을 탭하세요', fire: '화계 대상 (사거리 3) 적·성문을 탭하세요', confuse: '혼란 대상 (사거리 3)을 탭하세요', duel: '일기토: 인접(거리 1)한 적 장수만 탭하세요' };
       if (mode !== 'attack') banner(tips[mode], 1200);
       if (mode !== 'attack' && attackableSet.size === 0) banner((tips[mode] || '') + ' — 사거리 내 대상이 없습니다', 1300);
       return;
@@ -837,7 +1057,7 @@
 
   // ───────── 일기토 ─────────
   function tryDuel(actor, target) {
-    if (BATTLE.hexDist(actor, target) !== 1) { banner('일기토는 인접한 적에게만 청할 수 있습니다.', 1300); AUDIO.sfx('error'); return; }
+    if (BATTLE.hexDist(actor, target) !== 1) { banner('일기토는 인접(거리 1)한 적 장수에게만 신청할 수 있습니다.', 1400); AUDIO.sfx('error'); return; }
     if (actor.dueled || target.dueled) { banner('이미 일기토를 벌인 상대입니다.', 1200); AUDIO.sfx('error'); return; }
     duel = BATTLE.createDuel(actor, target);
     duelActor = actor; duelTarget = target;
@@ -858,15 +1078,17 @@
       <div class="duel-title">一騎討</div>
       <div class="duel-fighters">
         <div class="duel-fighter a">
+          <div class="df-portrait a">${d.a.portrait ? `<img src="./assets/${d.a.portrait}.jpg" alt="${esc(d.a.name)}" draggable="false">` : `<span class="df-glyph">${esc((d.a.hanja || d.a.name || '兵').slice(0, 1))}</span>`}</div>
           <div class="df-name">${esc(d.a.name)}</div>
-          <div class="df-war">무력 ${d.a.war}</div>
+          <div class="df-war">무력 ${d.a.war}${d.a.unitType ? ' · ' + esc(d.a.unitType) : ''}</div>
           <div class="df-hpbar"><i style="width:${aHpPct}%"></i></div>
           <div class="df-hpnum">${Math.max(0, d.a.hp)} / 100</div>
         </div>
         <div class="duel-vs">VS</div>
         <div class="duel-fighter b">
+          <div class="df-portrait b">${d.b.portrait ? `<img src="./assets/${d.b.portrait}.jpg" alt="${esc(d.b.name)}" draggable="false">` : `<span class="df-glyph">${esc((d.b.hanja || d.b.name || '兵').slice(0, 1))}</span>`}</div>
           <div class="df-name">${esc(d.b.name)}</div>
-          <div class="df-war">무력 ${d.b.war}</div>
+          <div class="df-war">무력 ${d.b.war}${d.b.unitType ? ' · ' + esc(d.b.unitType) : ''}</div>
           <div class="df-hpbar"><i style="width:${bHpPct}%"></i></div>
           <div class="df-hpnum">${Math.max(0, d.b.hp)} / 100</div>
         </div>
@@ -927,21 +1149,49 @@
     els.atkTroops.textContent = total('atk').toLocaleString();
     els.defTroops.textContent = total('def').toLocaleString();
 
+    // 날씨 · 풍향 · 전장 지형 · 30일 시간제한 바
+    const wx = BATTLE.WEATHERS[battle.weather] || BATTLE.WEATHERS.clear;
+    if (els.weather) {
+      els.weather.textContent = `${wx.icon} ${wx.name}`;
+      els.weather.className = 'bh-chip bh-weather wx-' + battle.weather;
+    }
+    if (els.wind) {
+      const wd = BATTLE.WINDS[battle.wind] || BATTLE.WINDS.E;
+      els.wind.textContent = `풍향 ${wd.arrow} ${wd.name}`;
+    }
+    if (els.terrain) els.terrain.textContent = `🗺 ${battle.presetName || '평원'}`;
+    if (els.dayCount) els.dayCount.textContent = `${Math.min(battle.day, BATTLE.MAX_DAYS)} / ${BATTLE.MAX_DAYS}일`;
+    if (els.dayBar) {
+      const pctDay = Math.min(100, battle.day / BATTLE.MAX_DAYS * 100);
+      els.dayBar.style.width = pctDay + '%';
+      els.dayBar.style.background = battle.day >= 25 ? '#e05a44' : (battle.day >= 18 ? '#e0b04a' : '#7fb0d8');
+    }
+    if (els.dayCount) els.dayCount.style.color = battle.day >= 25 ? '#ff9d86' : '#e6d5b4';
+
     const actor = selectedUid ? BATTLE.unitByUid(battle, selectedUid) : null;
     if (actor && actor.alive) {
-      const terrName = BATTLE.TERRAIN[battle.tiles[actor.r][actor.c].type].name;
+      const tileNow = battle.tiles[actor.r][actor.c];
+      const terr = BATTLE.TERRAIN[tileNow.type];
+      const terrName = terr.name;
       const pct = Math.max(0, Math.round(actor.troops / actor.maxTroops * 100));
-      const av = avatarHtml({ portrait: actor.portrait, hanja: actor.hanja, name: actor.name }, 34);
+      const av = avatarHtml({ portrait: actor.portrait, hanja: actor.hanja, name: actor.name, role: actor.role }, 52);
+      const rangeNow = BATTLE.rangeOf(actor, battle);
+      const tags = [];
+      if (actor.confused > 0) tags.push('<span class="btag bad">🌀 혼란</span>');
+      if (tileNow.burn > 0) tags.push('<span class="btag fire">🔥 화염 피해</span>');
+      if (tileNow.type === 'wall' || tileNow.type === 'gate') tags.push('<span class="btag good">🛡 성벽 방어</span>');
+      if (actor.acted) tags.push('<span class="btag dim">행동 완료</span>');
       els.unitCard.innerHTML = `
         <div class="buc-avatar">${av}</div>
         <div class="buc-main">
-          <div class="buc-name">${esc(actor.name)} <span style="font-size:11px;color:#b7a382;font-weight:400">${esc(actor.hanja)} · ${actor.unitType}${actor.isCommander ? ' · 총대장' : ''}</span></div>
-          <div class="buc-stats">병력 ${actor.troops.toLocaleString()} / ${actor.maxTroops.toLocaleString()} · 훈련 ${actor.train} · 사기 ${actor.morale} · 무력 ${actor.war} · 지력 ${actor.int} · 지형 ${terrName}${actor.confused ? ' · 혼란' : ''}</div>
+          <div class="buc-name">${esc(actor.name)} <span class="buc-sub">${esc(actor.hanja)} · ${actor.unitType}${actor.isCommander ? ' · 👑총대장' : ''}</span></div>
+          <div class="buc-stats">병력 <b>${actor.troops.toLocaleString()}</b> / ${actor.maxTroops.toLocaleString()} · 훈련 ${actor.train} · 사기 ${actor.morale} · 무력 ${actor.war} · 지력 ${actor.int} · 사거리 ${rangeNow} · ${terrName}${terr.def ? `(방어 -${terr.def}%)` : ''}</div>
+          ${tags.length ? `<div class="buc-tags">${tags.join('')}</div>` : ''}
           <div class="buc-hp"><i style="width:${pct}%"></i></div>
         </div>`;
     } else {
       const hint = battle.winner ? '전투 종료' : (battle.turn === playerSide ? (aiRunning ? '...' : '아군 부대를 탭하고 이동할 칸 · 공격할 적을 탭하세요.') : '적군이 움직이는 중...');
-      els.unitCard.innerHTML = `<div class="buc-hint">${hint} &nbsp;|&nbsp; 파란 칸=이동, 붉은 링=공격 가능</div>`;
+      els.unitCard.innerHTML = `<div class="buc-hint">${hint} &nbsp;|&nbsp; 파란 칸=이동, 붉은 링=공격, 금색 점선=성문</div>`;
     }
 
     const canAct = !!(actor && actor.alive && actor.side === playerSide && !actor.acted && battle.turn === playerSide && !battle.winner && !aiRunning);
@@ -961,13 +1211,18 @@
         dis = !adj.some(u => u && u.alive && u.side === actor.side && u.confused > 0);
       }
       if (act === 'fire' && canAct) {
-        dis = !battle.units.some(e => e.alive && e.side !== playerSide && BATTLE.hexDist(actor, e) <= 3);
+        const inR = battle.units.some(e => e.alive && e.side !== playerSide && BATTLE.hexDist(actor, e) <= 3);
+        const gateInR = BATTLE.intactGates(battle).some(g => BATTLE.hexDist(actor, g) <= 3);
+        dis = !(inR || gateInR);
       }
       if (act === 'confuse' && canAct) {
         dis = !battle.units.some(e => e.alive && e.side !== playerSide && BATTLE.hexDist(actor, e) <= 3 && !e.confused);
       }
       if (act === 'allout' && canAct) {
-        dis = !battle.units.some(e => e.alive && e.side !== playerSide && BATTLE.hexDist(actor, e) <= BATTLE.rangeOf(actor));
+        const rngNow = BATTLE.rangeOf(actor, battle);
+        const inR = battle.units.some(e => e.alive && e.side !== playerSide && BATTLE.hexDist(actor, e) <= rngNow);
+        const gateInR = BATTLE.intactGates(battle).some(g => BATTLE.hexDist(actor, g) <= rngNow);
+        dis = !(inR || gateInR);
       }
       btn.disabled = dis;
       btn.classList.toggle('active-mode', act === 'attack' ? false : mode === act);
@@ -993,7 +1248,7 @@
 
   // 아바타 HTML (전략 화면과 공유)
   function avatarHtml(g, size) {
-    if (g && g.portrait) return `<span class="avatar" style="width:100%;height:100%"><img src="./assets/${g.portrait}.jpg" alt="${esc(g.name || '')}"></span>`;
+    if (g && g.portrait) return `<span class="avatar portrait" style="width:100%;height:100%"><img src="./assets/${g.portrait}.jpg" alt="${esc(g.name || '')}" draggable="false"></span>`;
     const role = (g && g.role) || '장군';
     const c1 = { '군주': '#b5892f', '장군': '#a44b33', '군사': '#3f7aa8', '문관': '#3b8f6d', '무관': '#a06a3a' }[role] || '#6f5a38';
     const c2 = '#2a1d0f';
@@ -1009,6 +1264,6 @@
 
   root.RTK = root.RTK || {};
   root.RTK.BUI = { start, stop, avatarHtml, esc, isActive: function () { return !!battle; },
-    _debugState: function () { return { battle: battle, view: view, selectedUid: selectedUid, mode: mode, playerSide: playerSide, aiRunning: aiRunning, duelOpen: !!(duel && !duel.over) }; },
+    _debugState: function () { return { battle: battle, view: view, selectedUid: selectedUid, mode: mode, playerSide: playerSide, aiRunning: aiRunning, duelOpen: !!(duel && !duel.over), gateAttackable: Array.from(gateAttackable) }; },
     _hexCenter: hexCenter };
 })(typeof window !== 'undefined' ? window : globalThis);

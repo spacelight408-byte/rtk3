@@ -44,7 +44,7 @@
         <div class="howto-body">
           <p><b>월 단위 턴제 전략</b> — 도시를 눌러 장수를 고르고 <em>내정(개발·관개·상업·치수·시혜)</em>, <em>군사(징병·훈련·출진·이동)</em>, <em>인사(수색·등용·포상)</em> 명령을 내립니다. 장수 한 명은 매달 한 번만 행동할 수 있습니다.</p>
           <p><b>1월·7월 정산</b> — 세금과 군량 수확이 들어오고, 매달 군량이 소모됩니다. 치수가 낮으면 7월 홍수가 나고 민심이 낮으면 역병이 돌 수 있습니다.</p>
-          <p><b>헥스 전투</b> — 출진하면 9×7 육각 전장으로 전환됩니다. <em>보병·기병·궁병·노병·수군</em>의 상성과 지형(숲·산·강·다리·성문·성벽·군량창)을 활용해 <em>이동·공격·일제·화계·혼란·진정·대기·일기토</em>를 구사하세요. 적 총대장 격파, 전멸, 군량창 탈취, 30일 내 우세면 승리!</p>
+          <p><b>헥스 전투</b> — 출진하면 도시별 전장(평야·중원 / 수전·장강 / 산악·관중 / 대도시 공성)의 9×7 육각 전장으로 전환됩니다. <em>보병·기병·궁병·노병·수군</em>의 상성과 지형(숲·산·강·다리·성문·성벽·군량창)을 활용해 <em>이동·공격·일제·화계·혼란·진정·대기·일기토</em>를 구사하세요. <b>성문</b>은 내구도를 공격·화공으로 무너뜨려야 진입할 수 있고, <b>성벽</b> 위 궁병·노병은 방어 +25%·사거리 +1을 누립니다. <b>날씨(맑음·흐림·비)와 풍향</b>에 따라 화계 성공률과 불길이 번지는 방향이 달라집니다. 적 총대장 격파, 전멸, 군량창 탈취, 30일 내 우세면 승리!</p>
           <p><b>승리 조건</b> — 천하 16개 도시 모두 점령. 도시를 모두 잃으면 패배. 진행 상황은 이 기기에 자동 저장됩니다.</p>
         </div>
       </details>
@@ -112,6 +112,14 @@
           <span class="bh-side def"><i id="b-def-dot"></i><span id="b-def-name">여포</span><b id="b-def-troops">0</b></span>
         </div>
       </div>
+      <div class="bh-env">
+        <span id="b-weather" class="bh-chip bh-weather" title="날씨">☀ 맑음</span>
+        <span id="b-wind" class="bh-chip bh-wind" title="풍향 — 불길이 번지는 방향">풍향 → 동</span>
+        <span id="b-terrain" class="bh-chip bh-terrain" title="전장 지형">평야·중원</span>
+        <span class="bh-spacer"></span>
+        <span id="b-daycount" class="bh-daycount" title="30일 시간제한">1 / 30일</span>
+      </div>
+      <div class="bh-daybar" title="30일 시간제한"><i id="b-daybar-fill"></i></div>
       <div id="b-banner" class="bh-banner"></div>
     </div>
     <div id="battle-stage">

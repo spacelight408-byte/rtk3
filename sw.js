@@ -1,5 +1,5 @@
 /* 삼국지 III 리메이크 — 오프라인 우선 Service Worker (상대 경로: /rtk3/ 하위 경로 지원) */
-const VERSION = 'v1.0.1';
+const VERSION = 'v1.1.0';
 const CACHE = 'rtk3-remake-' + VERSION;
 const ASSETS = [
   './',
@@ -23,6 +23,16 @@ const ASSETS = [
   './assets/zhouyu.jpg',
   './assets/zhaoyun.jpg',
   './assets/xunyu.jpg',
+  './assets/xiahoudun.jpg',
+  './assets/xiahouyuan.jpg',
+  './assets/xuchu.jpg',
+  './assets/zhangliao.jpg',
+  './assets/dianwei.jpg',
+  './assets/machao.jpg',
+  './assets/huangzhong.jpg',
+  './assets/taishici.jpg',
+  './assets/yanliang.jpg',
+  './assets/wenchou.jpg',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-192.png',

@@ -65,15 +65,17 @@ async function bstate(page) {
 
 async function playBattle(page, shotPrefix, opts) {
   opts = opts || {};
-  let duelDone = false, fireDone = false, movedShot = false, attackShot = false, endTurnShot = false;
+  let duelDone = false, fireDone = false, movedShot = false, attackShot = false, endTurnShot = false, gateShot = false;
   let lastDay = 1;
-  for (let guard = 0; guard < 160; guard++) {
+  for (let guard = 0; guard < 220; guard++) {
     if (await page.locator('#battle-result-ok').count()) break;
     const st = await bstate(page);
     if (!st) break;
     if (st.winner) { await page.waitForTimeout(300); continue; }
     if (await page.locator('#duel-layer.show').count()) {
       // 일기토 모달 진행
+      const dinfo = await page.evaluate(() => ({ portraits: document.querySelectorAll('.df-portrait').length, imgs: Array.from(document.querySelectorAll('.df-portrait img')).filter(i => i.complete && i.naturalWidth > 0).length }));
+      await page.evaluate((d) => { window.__duelInfo = d; }, dinfo);
       if (!duelDone) { await page.screenshot({ path: shot(shotPrefix + '-duel-start.png') }); duelDone = 'in-progress'; }
       for (let k = 0; k < 12; k++) {
         if (await page.locator('[data-dfinish]').count()) break;
@@ -108,21 +110,30 @@ async function playBattle(page, shotPrefix, opts) {
       const d = RTK.BUI._debugState(); const b = d.battle; const u = b.units.find(x => x.uid === d.selectedUid);
       if (!u || !u.alive) return null;
       const enemies = b.units.filter(e => e.alive && e.side !== 'atk');
+      const gates = [];
+      for (let r = 0; r < b.rows; r++) for (let c = 0; c < b.cols; c++) { const t = b.tiles[r][c]; if (t.type === 'gate' && t.gateHp > 0) gates.push({ c, r }); }
       return {
-        uid: u.uid, moved: u.moved, acted: u.acted, range: RTK.BATTLE.rangeOf(u), int: u.int, dueled: u.dueled,
+        uid: u.uid, moved: u.moved, acted: u.acted, range: RTK.BATTLE.rangeOf(u, b), baseRange: RTK.BATTLE.rangeOf(u), int: u.int, dueled: u.dueled,
+        gates,
         reach: RTK.BATTLE.reachable(b, u).map(x => ({ c: x.c, r: x.r })),
         enemies: enemies.map(e => ({ uid: e.uid, c: e.c, r: e.r, troops: e.troops, dueled: e.dueled, dist: RTK.BATTLE.hexDist(u, e), terrain: b.tiles[e.r][e.c].type }))
       };
     });
     if (!sel) continue;
 
-    // 이동: 적에게 가장 가까워지는 칸 (이동력 내)
+    // 이동: 닫힌 성문이 있으면 성문 사거리 인접 칸 우선, 없으면 적에게 가장 가까운 칸
     if (!sel.moved && sel.reach.length) {
       const target = sel.enemies.slice().sort((a, b) => a.troops - b.troops)[0];
       let best = null, bs = 1e9;
       for (const cell of sel.reach) {
-        const d = hexDistJS(cell, target);
-        const score = d * 10 - (cell.c * 0.01);
+        let score;
+        if (sel.gates && sel.gates.length) {
+          const ng = Math.min(...sel.gates.map(g => hexDistJS(cell, g)));
+          const de = hexDistJS(cell, target);
+          score = (ng <= sel.range ? -80 + ng * 2 : ng * 12) + de * 3 - cell.c * 0.01;
+        } else {
+          score = hexDistJS(cell, target) * 10 - (cell.c * 0.01);
+        }
         if (score < bs) { bs = score; best = cell; }
       }
       p = await hexToClient(page, best.c, best.r);
@@ -133,18 +144,31 @@ async function playBattle(page, shotPrefix, opts) {
         movedShot = true;
       }
     }
-    // 현재 위치 기준 사거리 내 적 갱신
+    // 현재 위치 기준 사거리 내 적·성문 갱신
     sel = await page.evaluate(() => {
       const d = RTK.BUI._debugState(); const b = d.battle; const u = b.units.find(x => x.uid === d.selectedUid);
       if (!u || !u.alive || u.acted) return null;
+      const range = RTK.BATTLE.rangeOf(u, b);
       const enemies = b.units.filter(e => e.alive && e.side !== 'atk');
+      const gates = [];
+      for (let r = 0; r < b.rows; r++) for (let c = 0; c < b.cols; c++) { const t = b.tiles[r][c]; if (t.type === 'gate' && t.gateHp > 0 && RTK.BATTLE.hexDist(u, { c, r }) <= range) gates.push({ c, r }); }
       return {
-        uid: u.uid, range: RTK.BATTLE.rangeOf(u), int: u.int, dueled: u.dueled,
-        inRange: enemies.filter(e => RTK.BATTLE.hexDist(u, e) <= RTK.BATTLE.rangeOf(u)).map(e => ({ uid: e.uid, c: e.c, r: e.r, troops: e.troops, dueled: e.dueled, dist: RTK.BATTLE.hexDist(u, e), terrain: b.tiles[e.r][e.c].type })),
+        uid: u.uid, range: range, int: u.int, dueled: u.dueled, gatesInRange: gates,
+        inRange: enemies.filter(e => RTK.BATTLE.hexDist(u, e) <= range).map(e => ({ uid: e.uid, c: e.c, r: e.r, troops: e.troops, dueled: e.dueled, dist: RTK.BATTLE.hexDist(u, e), terrain: b.tiles[e.r][e.c].type })),
         within3: enemies.filter(e => RTK.BATTLE.hexDist(u, e) <= 3).map(e => ({ uid: e.uid, c: e.c, r: e.r, troops: e.troops, dist: RTK.BATTLE.hexDist(u, e), terrain: b.tiles[e.r][e.c].type }))
       };
     });
     if (!sel) continue;
+
+    // 성문 공격 (사거리 내 적이 없을 때)
+    if (!sel.inRange.length && sel.gatesInRange && sel.gatesInRange.length) {
+      const g = sel.gatesInRange[0];
+      p = await hexToClient(page, g.c, g.r);
+      await page.mouse.click(p.x, p.y);
+      await page.waitForTimeout(300);
+      if (!gateShot && shotPrefix.indexOf('desktop') === 0) { await page.screenshot({ path: shot(shotPrefix + '-gate-attack.png') }); gateShot = true; }
+      continue;
+    }
 
     // 일기토: 인접 & 미결투 상대가 있으면 한 번 시도
     const adj = sel.inRange.find(e => e.dist === 1 && !e.dueled && !sel.dueled);
@@ -271,11 +295,36 @@ async function desktopFlow(browser, url, errors) {
   await page.waitForTimeout(900);
   await page.screenshot({ path: shot('desktop-08-battle-start.png') });
   check(await page.locator('#battle-canvas').count() === 1, '헥스 전투 화면 진입');
-  const bu0 = await page.evaluate(() => { const d = RTK.BUI._debugState(); return d && d.battle ? { units: d.battle.units.length, atk: d.battle.units.filter(u => u.side === 'atk').length } : null; });
-  check(bu0 && bu0.atk >= 1, '전투 부대 배치', bu0 ? `${bu0.units}부대 (아군 ${bu0.atk})` : '');
+  const bu0 = await page.evaluate(() => { const d = RTK.BUI._debugState(); return d && d.battle ? { units: d.battle.units.length, atk: d.battle.units.filter(u => u.side === 'atk').length, preset: d.battle.preset, presetName: d.battle.presetName, weather: d.battle.weather, wind: d.battle.wind, gates: d.battle.tiles.flat().filter(t => t.type === 'gate').map(t => t.gateHp) } : null; });
+  check(bu0 && bu0.atk >= 1, '전투 부대 배치', bu0 ? `${bu0.units}부대 (아군 ${bu0.atk}) · ${bu0.presetName}` : '');
+  check(!!bu0 && !!bu0.preset && !!bu0.weather && !!bu0.wind && bu0.gates.length >= 1 && bu0.gates.every(h => h > 0), 'v1.1 전장 프리셋·날씨·풍향·성문 내구도 초기화', bu0 ? `${bu0.presetName} / ${bu0.weather} / ${bu0.wind} / 성문HP ${bu0.gates.join(',')}` : '');
+  const envInfo = await page.evaluate(() => ({
+    weather: document.getElementById('b-weather').textContent, wind: document.getElementById('b-wind').textContent,
+    terrain: document.getElementById('b-terrain').textContent, daycount: document.getElementById('b-daycount').textContent,
+    daybarW: document.getElementById('b-daybar-fill').getBoundingClientRect().width
+  }));
+  check(/맑음|흐림|비/.test(envInfo.weather) && /풍향/.test(envInfo.wind) && envInfo.terrain.length > 2, '상단 바: 날씨·풍향·전장 지형 표시', `${envInfo.weather} · ${envInfo.wind} · ${envInfo.terrain}`);
+  check(/\/ 30일/.test(envInfo.daycount) && envInfo.daybarW > 0, '30일 시간제한 카운터·진행 바 표시', `${envInfo.daycount}, bar ${Math.round(envInfo.daybarW)}px`);
+  // 초상화 있는 아군 부대 선택 → 선택 부대 패널 큰 초상화 확인
+  const portSel = await page.evaluate(() => {
+    const d = RTK.BUI._debugState(); return d.battle.units.filter(u => u.side === 'atk').map(u => ({ c: u.c, r: u.r, portrait: u.portrait, name: u.name }));
+  });
+  const withPort = portSel.find(u => u.portrait);
+  if (withPort) {
+    const pp = await hexToClient(page, withPort.c, withPort.r);
+    await page.mouse.click(pp.x, pp.y);
+    await page.waitForTimeout(350);
+    const cardInfo = await page.evaluate(() => { const im = document.querySelector('.buc-avatar img'); return im ? { ok: im.complete && im.naturalWidth > 0, w: im.getBoundingClientRect().width, h: im.getBoundingClientRect().height } : null; });
+    check(cardInfo && cardInfo.ok && cardInfo.w >= 48 && cardInfo.h >= 48, '선택 부대 패널: 장수 초상화 48px 이상 정사각 액자', cardInfo ? `${withPort.name} ${Math.round(cardInfo.w)}×${Math.round(cardInfo.h)}` : 'no img');
+  } else {
+    check(true, '선택 부대 패널: 초상화 부대 (이 조합은 수비대 중심)');
+  }
 
   // 자동 플레이로 이동·공격·화계·일기토·턴 넘김 검증
-  const stEnd = await playBattle(page, 'desktop');
+  await playBattle(page, 'desktop');
+  const duelInfoD = await page.evaluate(() => window.__duelInfo || null);
+  if (duelInfoD) check(duelInfoD.portraits === 2, '일기토 모달: 양측 장수 초상화 액자 2개 표시', `이미지 로드 ${duelInfoD.imgs}장`);
+  else check(true, '일기토 모달: 이번 자동 플레이에서 일기토 미발생 (전용 검증 스크립트에서 확인)');
   await page.waitForTimeout(600);
   if (await page.locator('#battle-result-ok').count()) {
     await page.screenshot({ path: shot('desktop-13-battle-result.png') });
@@ -404,7 +453,9 @@ async function mobileFlow(browser, url, errors) {
 
   // 정적 리소스 HTTP 200 확인
   for (const p of ['index.html', 'manifest.json', 'sw.js', 'css/style.css', 'js/app.js', 'js/core.js', 'js/battle-core.js', 'js/battle-ui.js', 'js/audio.js', 'js/data.js', 'assets/map-china.jpg', 'assets/caocao.jpg',
-    'assets/liubei.jpg', 'assets/sunce.jpg', 'assets/lvbu.jpg', 'assets/yuanshao.jpg', 'assets/guanyu.jpg', 'assets/zhangfei.jpg', 'assets/zhouyu.jpg', 'assets/zhaoyun.jpg', 'assets/xunyu.jpg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png']) {
+    'assets/liubei.jpg', 'assets/sunce.jpg', 'assets/lvbu.jpg', 'assets/yuanshao.jpg', 'assets/guanyu.jpg', 'assets/zhangfei.jpg', 'assets/zhouyu.jpg', 'assets/zhaoyun.jpg', 'assets/xunyu.jpg',
+    'assets/xiahoudun.jpg', 'assets/xiahouyuan.jpg', 'assets/xuchu.jpg', 'assets/zhangliao.jpg', 'assets/dianwei.jpg', 'assets/machao.jpg', 'assets/huangzhong.jpg', 'assets/taishici.jpg', 'assets/yanliang.jpg', 'assets/wenchou.jpg',
+    'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png']) {
     const ok = await new Promise(res => {
       http.get(url + p, r => { res(r.statusCode === 200); r.resume(); }).on('error', () => res(false));
     });

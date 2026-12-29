@@ -74,13 +74,13 @@
   const GEN_DEF = [
     // 조조 (허창)
     ['caocao','조조','曹操','caocao','xuchang','군주','기병','caocao',96,78,72,91,94,96,100,155],
-    ['xiahoudun','하후돈','夏侯惇','caocao','xuchang','장군','기병',null,89,80,90,60,70,80,88,157],
-    ['xiahouyuan','하후연','夏侯淵','caocao','xuchang','장군','궁병',null,90,75,91,55,60,70,85,160],
+    ['xiahoudun','하후돈','夏侯惇','caocao','xuchang','장군','기병','xiahoudun',89,80,90,60,70,80,88,157],
+    ['xiahouyuan','하후연','夏侯淵','caocao','xuchang','장군','궁병','xiahouyuan',90,75,91,55,60,70,85,160],
     ['caoren','조인','曹仁','caocao','xuchang','장군','보병',null,92,82,88,65,70,78,88,168],
     ['xunyu','순욱','荀彧','caocao','xuchang','군사','궁병','xunyu',60,50,14,95,96,90,90,163],
     ['xunyou','순유','荀攸','caocao','xuchang','군사','노병',null,55,50,20,93,80,78,86,157],
-    ['dianwei','전위','典韋','caocao','xuchang','무관','보병',null,70,55,96,25,20,50,92,160],
-    ['xuchu','허저','許褚','caocao','xuchang','무관','보병',null,75,55,98,22,18,48,90,170],
+    ['dianwei','전위','典韋','caocao','xuchang','무관','보병','dianwei',70,55,96,25,20,50,92,160],
+    ['xuchu','허저','許褚','caocao','xuchang','무관','보병','xuchu',75,55,98,22,18,48,90,170],
     ['yujin','우금','于禁','caocao','xuchang','장군','노병',null,87,78,78,65,70,68,80,159],
     ['yuejin','악진','樂進','caocao','xuchang','장군','보병',null,85,70,88,50,45,55,82,160],
     ['chengyu','정욱','程昱','caocao','xuchang','문관','궁병',null,55,50,40,80,85,78,84,141],
@@ -98,7 +98,7 @@
     // 손책 (건업, 회계)
     ['sunce','손책','孫策','sunce','jianye','군주','기병','sunce',92,88,92,69,70,90,100,175],
     ['zhouyu','주유','周瑜','sunce','jianye','군사','수군','zhouyu',90,96,70,96,86,93,94,175],
-    ['taishici','태사자','太史慈','sunce','jianye','장군','궁병',null,90,85,95,68,55,80,86,166],
+    ['taishici','태사자','太史慈','sunce','jianye','장군','궁병','taishici',90,85,95,68,55,80,86,166],
     ['chengpu','정보','程普','sunce','jianye','장군','보병',null,86,88,84,55,55,65,88,148],
     ['huanggai','황개','黃蓋','sunce','jianye','장군','수군',null,80,85,85,60,60,68,90,145],
     ['lvmeng','여몽','呂蒙','sunce','jianye','장군','수군',null,88,92,82,88,78,80,84,178],
@@ -107,7 +107,7 @@
     ['zhoutai','주태','周泰','sunce','kuaiji','장군','수군',null,85,88,90,45,40,55,90,165],
     // 여포 (복양)
     ['lvbu','여포','呂布','lvbu','puyang','군주','기병','lvbu',87,70,100,26,13,33,100,161],
-    ['zhangliao','장료','張遼','lvbu','puyang','장군','기병',null,95,82,93,78,65,85,72,169],
+    ['zhangliao','장료','張遼','lvbu','puyang','장군','기병','zhangliao',95,82,93,78,65,85,72,169],
     ['gaoshun','고순','高順','lvbu','puyang','장군','기병',null,90,75,88,60,55,60,90,163],
     ['chengong','진궁','陳宮','lvbu','puyang','군사','궁병',null,60,55,45,90,80,78,68,155],
     ['zangba','장패','臧霸','lvbu','puyang','장군','보병',null,85,78,86,50,45,58,74,165],
@@ -115,8 +115,8 @@
     ['houcheng','후성','侯成','lvbu','puyang','장군','기병',null,68,60,70,30,30,40,52,165],
     // 원소 (업, 평원)
     ['yuanshao','원소','袁紹','yuanshao','ye','군주','기병','yuanshao',88,72,75,70,73,89,100,154],
-    ['yanliang','안량','顏良','yuanshao','ye','장군','기병',null,88,72,95,40,35,60,86,160],
-    ['wenchou','문추','文醜','yuanshao','ye','장군','기병',null,87,70,96,35,30,55,84,160],
+    ['yanliang','안량','顏良','yuanshao','ye','장군','기병','yanliang',88,72,95,40,35,60,86,160],
+    ['wenchou','문추','文醜','yuanshao','ye','장군','기병','wenchou',87,70,96,35,30,55,84,160],
     ['zhanghe','장합','張郃','yuanshao','ye','장군','기병',null,92,80,88,78,65,80,76,167],
     ['tianfeng','전풍','田豐','yuanshao','ye','군사','노병',null,55,50,35,90,85,70,82,149],
     ['jushou','저수','沮授','yuanshao','ye','군사','궁병',null,60,55,40,92,88,78,84,152],
@@ -152,6 +152,7 @@
     ['kuaiyue','괴월','蒯越','liubiao','xiangyang','군사','궁병',null,45,45,25,85,86,76,86,155],
     ['caimao','채모','蔡瑁','liubiao','jiangling','장군','수군',null,70,85,72,48,50,55,78,155],
     ['wenpin','문빙','文聘','liubiao','xiangyang','장군','보병',null,85,80,82,62,60,72,86,160],
+    ['huangzhong','황충','黃忠','liubiao','xiangyang','장군','노병','huangzhong',86,78,93,62,50,70,86,148],
     ['huangzu','황조','黃祖','liubiao','jiangling','장군','수군',null,75,80,78,45,45,50,80,150],
     ['hansong','한숭','韓嵩','liubiao','xiangyang','문관','궁병',null,40,35,25,78,80,70,82,155],
     // 장로 (한중)
@@ -169,7 +170,7 @@
     ['leitong','뇌동','雷銅','liuzhang','chengdu','장군','보병',null,72,62,75,40,38,48,80,165],
     // 재야 (수색으로 발견)
     ['mateng','마등','馬騰',null,'changan','장군','기병',null,86,68,88,55,60,75,45,151],
-    ['machao','마초','馬超',null,'changan','장군','기병',null,92,78,97,58,50,82,45,176],
+    ['machao','마초','馬超',null,'changan','장군','기병','machao',92,78,97,58,50,82,45,176],
     ['pangde','방덕','龐德',null,'changan','장군','기병',null,88,72,93,62,55,70,45,170],
     ['xushu','서서','徐庶',null,'wan','군사','궁병',null,70,60,65,93,80,82,45,165],
     ['ganning','감녕','甘寧',null,'jiangling','장군','수군',null,88,96,92,70,50,75,45,175],
@@ -196,7 +197,7 @@
 
   const ROLE_COLORS = { '군주': '#e3aa33', '장군': '#e0503c', '군사': '#58a6d8', '문관': '#4fbf8f', '무관': '#c98a4a' };
 
-  const PORTRAITS = ['caocao','liubei','sunce','lvbu','yuanshao','guanyu','zhangfei','zhouyu','zhaoyun','xunyu'];
+  const PORTRAITS = ['caocao','liubei','sunce','lvbu','yuanshao','guanyu','zhangfei','zhouyu','zhaoyun','xunyu','xiahoudun','xiahouyuan','xuchu','zhangliao','dianwei','machao','huangzhong','taishici','yanliang','wenchou'];
 
   // ---- 빌더 ----
   function buildCityTemplates() {

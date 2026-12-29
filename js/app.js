@@ -815,6 +815,7 @@
     const playerCands = CORE.citiesOf(state, state.rulerId).filter(c => Object.keys(c.adj).some(nb => state.cities[nb].owner !== c.owner));
     const targetF = DATA.FACTIONS[target.owner] || DATA.FACTIONS.neutral;
     const targetGens = CORE.activeGensInCity(state, target.id);
+    const preset = (BATTLE.PRESETS && BATTLE.PRESETS[BATTLE.presetForCity(target.id)]) || { name: '평원', desc: '' };
     const est = sortieEstimate(from, target, sortieSel.genIds, sortieSel.troops);
     const ratio = est.def > 0 ? est.atk / est.def : 9;
     const estText = ratio >= 1.25 ? '<b style="color:#8fdc9f">우세 — 승산이 높습니다</b>' : (ratio >= 0.95 ? '<b style="color:#f0d078">호각 — 지형·전술이 관건</b>' : '<b style="color:#ff9d86">열세 — 병력·훈련을 더 키우세요</b>');
@@ -839,7 +840,8 @@
       </div>
       <div class="est-box">
         <b>${esc(target.name)} ${esc(target.hanja)}</b> — ${esc(targetF.name)}군 · 병사 <b>${fmt(target.troops)}</b> · 방비 <b>${target.defense}</b> · 훈련 ${target.train} · 사기 ${target.morale} · 장수 ${targetGens.length}명<br>
-        ${targetGens.length ? `수비 장수: ${esc(targetGens.slice(0, 5).map(g => g.name).join(', '))}` : '수비 장수 없음 (수비대장만 주둔)'}
+        ${targetGens.length ? `수비 장수: ${esc(targetGens.slice(0, 5).map(g => g.name).join(', '))}` : '수비 장수 없음 (수비대장만 주둔)'}<br>
+        🗺 전장: <b>${esc(preset.name)}</b> — ${esc(preset.desc)}
       </div>
       <div style="margin-top:9px;font-size:12.5px;color:var(--muted)">출진 장수 <b style="color:var(--gold)">${sortieSel.genIds.length}/5</b> <span style="font-size:11px">(최대 5명 · 미행동 장수만)</span></div>
       <div class="pick-list" style="max-height:30vh;margin-top:5px" id="sortie-gens">
@@ -859,7 +861,7 @@
         <span class="rv" id="sortie-troops-val">${fmt(sortieSel.troops)} / ${fmt(from.troops)}</span>
       </div>
       <div class="est-box" id="sortie-est">예상 전력 — 아군 <b>${fmt(est.atk)}</b> vs 적 <b>${fmt(est.def)}</b><br>${estText}</div>
-      <div class="cost-note">숲·산·강·성문·군량창이 있는 9×7 헥스 전장에서 싸웁니다. 병과 상성과 지형을 활용하세요!</div>`;
+      <div class="cost-note">9×7 헥스 전장 — 성문(내구도)을 공격·화공으로 무너뜨리거나 원거리 병과로 성벽 너머를 사격하세요. 날씨(☀☁🌧)와 풍향에 따라 화계와 불길 번짐이 달라집니다!</div>`;
 
     const card = showModal({
       title: '출진 편성', sub: `${from.name} → ${target.name}`, bodyHtml: body, wide: true,
