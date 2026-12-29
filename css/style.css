@@ -38,6 +38,12 @@ input, select { font-family: inherit; }
 .hidden { display: none !important; }
 #app { position: fixed; inset: 0; overflow: hidden; }
 
+/* 스크롤바 (다크 슬림) */
+* { scrollbar-width: thin; scrollbar-color: #5a4628 transparent; }
+*::-webkit-scrollbar { width: 6px; height: 6px; }
+*::-webkit-scrollbar-thumb { background: #5a4628; border-radius: 4px; }
+*::-webkit-scrollbar-track { background: transparent; }
+
 /* ───────── 스크린 ───────── */
 .screen { position: absolute; inset: 0; display: none; flex-direction: column; }
 .screen.active { display: flex; }
@@ -295,7 +301,8 @@ input, select { font-family: inherit; }
 .sh-gov { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
 .sh-gov b { color: var(--gold); font-family: var(--font-serif); font-size: 13.5px; }
 .sh-loyal { font-size: 11px; color: #d5c09a; }
-.sh-gens { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 8px; -webkit-overflow-scrolling: touch; }
+.sh-gens { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 8px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.sh-gens::-webkit-scrollbar { display: none; }
 .gen-chip {
   flex: 0 0 auto; display: flex; align-items: center; gap: 5px; padding: 3px 8px 3px 4px; border-radius: 999px;
   background: #2b2116; border: 1px solid var(--line); font-size: 12px; color: var(--ink); white-space: nowrap;

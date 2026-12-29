@@ -1,5 +1,5 @@
 /* 삼국지 III 리메이크 — 오프라인 우선 Service Worker (상대 경로: /rtk3/ 하위 경로 지원) */
-const VERSION = 'v1.0.0';
+const VERSION = 'v1.0.1';
 const CACHE = 'rtk3-remake-' + VERSION;
 const ASSETS = [
   './',

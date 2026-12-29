@@ -57,7 +57,7 @@
 pwa-rtk3/
 ├── index.html            # 앱 셸 (타이틀 / 전략 / 전투 화면)
 ├── manifest.json         # PWA 매니페스트 (상대 경로, standalone, #1c1610)
-├── sw.js                 # 오프라인 우선 Service Worker (precache 27개, VERSION v1.0.0)
+├── sw.js                 # 오프라인 우선 Service Worker (precache 27개, VERSION v1.0.1)
 ├── .nojekyll             # GitHub Pages Jekyll 비활성화
 ├── css/style.css         # 수묵·금빛 테마 / 반응형 (390×844 모바일 ~ 데스크톱)
 ├── js/
@@ -91,7 +91,7 @@ pwa-rtk3/
 | `node tools/test_sim.js` | **88/88 통과** — 맵 연결성(16/16, 고립 0), 5군주 AI 12개월 시뮬레이션(NaN/음수/고아 장수 0), 18개월 후 장수 없는 도시 0, 명령 11종, 헥스 이동·공격·일제·화계·혼란·진정·일기토·군량창·30일 판정·AI 턴, 출진→점령→포로 석방/처단 전체 흐름 |
 | `node tools/e2e_check.js` (Playwright, Chromium 131 headless) | **34/34 통과** — 타이틀→조조 선택→전략 지도(마커 16·연결선 32)→도시 시트→개발/징병→장수 모달→다음 달(2월)→출진 편성→헥스 전투(이동·공격·화계·일기토·턴 종료·AI)→낙양 점령→결과 모달→저장. **데스크톱·모바일 모두 콘솔 에러 0건, 페이지 에러 0건, 요청 실패 0건** |
 | 모바일 390×844 레이아웃 | 가로 넘침 0, 지도 390×763, 도시 시트·출진 모달 화면 내 배치, 전투 캔버스 390×252 + 행동 버튼 8개(최소 높이 30px)·턴 종료 버튼 화면 내 |
-| 검증 스크린샷 | `handoffs/⚔️-삼국지-3-리메이크-pwa-제작/screenshots/` (데스크톱·모바일 타이틀/지도/시트/출진/전투/화계/일기토/결과 등 28장) |
+| 검증 스크린샷 | `handoffs/⚔️-삼국지-3-리메이크-pwa-제작/screenshots/` (로컬 E2E 데스크톱·모바일 28장 + 실서비스 GitHub Pages 라이브 캡처 4장) |
 
 검증에 사용한 브라우저는 원격 브라우저가 아니라 로컬 headless Chromium(Playwright)이며, 테스트 후 임시 HTTP 서버·브라우저 모두 종료됩니다.
 
