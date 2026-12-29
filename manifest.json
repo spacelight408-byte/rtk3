@@ -1,0 +1,22 @@
+{
+  "id": "./",
+  "name": "삼국지 III 리메이크 — 194년 군웅할거",
+  "short_name": "삼국지 III",
+  "description": "삼국지 3 감성의 수묵 화풍 전략 + 헥스 턴제 전투 PWA. 194년 군웅할거, 5군주·16도시·90여 장수.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#120e09",
+  "theme_color": "#1c1610",
+  "categories": ["games", "strategy"],
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "./icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
